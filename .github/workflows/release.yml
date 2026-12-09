@@ -29,11 +29,11 @@ jobs:
         env:
           NEVA_KEYSTORE: ${{ secrets.NEVA_KEYSTORE }}
         run: |
-          echo "$NEVA_KEYSTORE" | base64 --decode > NEVA-release.jks
+          echo "$NEVA_KEYSTORE" | base64 --decode > neva-release.jks
 
       - name: Build Release APK
         env:
-          NEVA_KEYSTORE: ${{ github.workspace }}/NEVA-release.jks
+          NEVA_KEYSTORE: ${{ github.workspace }}/neva-release.jks
           NEVA_KEYSTORE_PASSWORD: ${{ secrets.NEVA_KEYSTORE_PASSWORD }}
           NEVA_KEY_ALIAS: ${{ secrets.NEVA_KEY_ALIAS }}
           NEVA_KEY_PASSWORD: ${{ secrets.NEVA_KEY_PASSWORD }}
