@@ -1,0 +1,57 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Restore signing key
+        env:
+          NEVA_KEYSTORE: ${{ secrets.NEVA_KEYSTORE }}
+        run: |
+          echo "$NEVA_KEYSTORE" | base64 --decode > NEVA-release.jks
+
+      - name: Build Release APK
+        env:
+          NEVA_KEYSTORE: ${{ github.workspace }}/NEVA-release.jks
+          NEVA_KEYSTORE_PASSWORD: ${{ secrets.NEVA_KEYSTORE_PASSWORD }}
+          NEVA_KEY_ALIAS: ${{ secrets.NEVA_KEY_ALIAS }}
+          NEVA_KEY_PASSWORD: ${{ secrets.NEVA_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease
+
+      - name: Rename APK
+        run: |
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          echo "$APK"
+          mv "$APK" "app/build/outputs/apk/release/neva-${GITHUB_REF_NAME}.apk"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "app/build/outputs/apk/release/neva-${GITHUB_REF_NAME}.apk" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes
