@@ -41,8 +41,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            applicationIdSuffix = ".blaze"
+            versionNameSuffix = "-blaze"
         }
 
         release {
