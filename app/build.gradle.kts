@@ -14,8 +14,8 @@ android {
         applicationId = "dev.jvqtil.neva"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 110
+        versionName = "1.1.0"
     }
 
     signingConfigs {
