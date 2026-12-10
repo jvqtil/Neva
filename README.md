@@ -16,7 +16,6 @@ Simple, yet effective notes & tasks app for Android
 - Smooth, yet fast animations
 - Material UI
 - Dynamic colors on Android 12+
-- Predictive back gesture support (Android 16+)
 
 ## Screenshots
 
