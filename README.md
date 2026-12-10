@@ -19,8 +19,8 @@ Simple, yet effective notes & tasks app for Android
 
 ## Screenshots
 
-| Home                                    | Editor                                       |
-|-----------------------------------------|-----------------------------------------------|
+| Home                                  | Editor                                    |
+|---------------------------------------|-------------------------------------------|
 | ![Home](.github/assets/Neva_Home.png) | ![Editor](.github/assets/Neva_Editor.png) |
 
 ## Contributing
