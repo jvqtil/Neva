@@ -1,7 +1,6 @@
 package dev.jvqtil.neva.reminders
 
 import android.Manifest
-import android.R
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,8 +15,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import dev.jvqtil.neva.MainActivity
-import dev.jvqtil.neva.data.NevaDatabase
+import dev.jvqtil.neva.R
 import dev.jvqtil.neva.data.EntryModel
+import dev.jvqtil.neva.data.NevaDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -168,7 +168,7 @@ object EntryReminder {
             context,
             CHANNEL_ID,
         )
-            .setSmallIcon(R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(notificationTitle)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
