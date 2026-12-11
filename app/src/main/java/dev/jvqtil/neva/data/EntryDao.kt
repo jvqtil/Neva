@@ -11,7 +11,7 @@ interface EntryDao {
 
     @Query("""
         SELECT * FROM entries
-        ORDER BY isCompleted ASC, sortOrder ASC, createdAt ASC, id ASC
+        ORDER BY isCompleted ASC, createdAt DESC, id ASC
     """)
     fun observeAll(): Flow<List<EntryModel>>
 
