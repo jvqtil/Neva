@@ -157,7 +157,8 @@ private fun EntryRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp),
+            .heightIn(min = 60.dp)
+            .clickable(onClick = onClick),
         verticalAlignment = Alignment.Top,
     ) {
         if (entry.isTask) {
@@ -199,7 +200,6 @@ private fun EntryRow(
             text = entry.title,
             modifier = Modifier
                 .weight(1f)
-                .clickable(onClick = onClick)
                 .padding(vertical = 18.dp),
             style = MaterialTheme.typography.bodyLarge,
             color = if (entry.isTask && entry.isCompleted) {
