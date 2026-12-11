@@ -257,9 +257,8 @@ private fun EntryEditorDestination(
 
                 savedEntry?.let {
                     EntryReminder.schedule(context, it)
+                    onBack()
                 }
-
-                onBack()
             }
         },
         onDelete = {

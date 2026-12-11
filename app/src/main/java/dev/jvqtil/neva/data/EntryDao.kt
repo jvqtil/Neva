@@ -11,7 +11,14 @@ interface EntryDao {
 
     @Query("""
         SELECT * FROM entries
-        ORDER BY isCompleted ASC, createdAt DESC, id ASC
+        ORDER BY
+            isCompleted ASC,
+            CASE
+                WHEN isCompleted = 1
+                    THEN COALESCE(completedAt, createdAt)
+                ELSE createdAt
+            END DESC,
+            id ASC
     """)
     fun observeAll(): Flow<List<EntryModel>>
 
