@@ -238,7 +238,7 @@ private fun EntryEditorDestination(
     EditorScreen(
         entry = entry,
         onBack = onBack,
-        onSave = { title, isTask, notifyAt ->
+        onSave = { title, isTask, isCompleted, notifyAt ->
             scope.launch {
                 val savedEntry = if (entry == null) {
                     repository.addEntry(
@@ -251,6 +251,7 @@ private fun EntryEditorDestination(
                         entry = entry,
                         title = title,
                         isTask = isTask,
+                        isCompleted = isCompleted,
                         notifyAt = notifyAt,
                     )
                 }

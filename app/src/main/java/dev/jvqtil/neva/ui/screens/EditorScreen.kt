@@ -9,6 +9,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,12 +26,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -62,8 +65,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,7 +82,7 @@ import android.text.format.DateFormat as AndroidDateFormat
 fun EditorScreen(
     entry: EntryModel?,
     onBack: () -> Unit,
-    onSave: (String, Boolean, Long?) -> Unit,
+    onSave: (String, Boolean, Boolean, Long?) -> Unit,
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -101,6 +106,10 @@ fun EditorScreen(
 
     var isTask by rememberSaveable(entry?.id) {
         mutableStateOf(entry?.isTask ?: true)
+    }
+
+    var isCompleted by rememberSaveable(entry?.id) {
+        mutableStateOf(entry?.isCompleted ?: false)
     }
 
     var notifyEnabled by rememberSaveable(entry?.id) {
@@ -449,39 +458,77 @@ fun EditorScreen(
                     Spacer(Modifier.width(1.dp))
                 }
 
-                Button(
-                    onClick = {
-                        val reminderTime = if (isTask && notifyEnabled) {
-                            combineDateAndTime(
-                                selectedDate,
-                                selectedHour,
-                                selectedMinute,
-                            )
-                        } else {
-                            null
-                        }
-
-                        if (
-                            reminderTime != null &&
-                            reminderTime <= System.currentTimeMillis()
-                        ) {
-                            reminderError = true
-                        } else {
-                            onSave(
-                                title.trim(),
-                                isTask,
-                                reminderTime,
-                            )
-                        }
-                    },
-                    enabled = title.isNotBlank(),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(
-                        horizontal = 28.dp,
-                        vertical = 12.dp,
-                    ),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text("Save")
+                    if (entry != null && entry.isTask && isTask) {
+                        Box(
+                            modifier = Modifier
+                                .size(23.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(
+                                    if (isCompleted) colors.primary
+                                    else colors.surface
+                                )
+                                .border(
+                                    width = if (isCompleted) 0.dp else 1.5.dp,
+                                    color = colors.outline,
+                                    shape = RoundedCornerShape(4.dp),
+                                )
+                                .toggleable(
+                                    value = isCompleted,
+                                    role = Role.Checkbox,
+                                    onValueChange = { isCompleted = it },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isCompleted) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "Completed",
+                                    tint = colors.onPrimary,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            val reminderTime = if (isTask && notifyEnabled) {
+                                combineDateAndTime(
+                                    selectedDate,
+                                    selectedHour,
+                                    selectedMinute,
+                                )
+                            } else {
+                                null
+                            }
+
+                            if (
+                                reminderTime != null &&
+                                reminderTime <= System.currentTimeMillis()
+                            ) {
+                                reminderError = true
+                            } else {
+                                onSave(
+                                    title.trim(),
+                                    isTask,
+                                    isCompleted,
+                                    reminderTime,
+                                )
+                            }
+                        },
+                        enabled = title.isNotBlank(),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = 28.dp,
+                            vertical = 12.dp,
+                        ),
+                    ) {
+                        Text("Save")
+                    }
                 }
             }
         }

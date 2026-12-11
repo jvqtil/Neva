@@ -39,17 +39,19 @@ class NevaRepository(
         entry: EntryModel,
         title: String,
         isTask: Boolean,
+        isCompleted: Boolean,
         notifyAt: Long?,
     ): EntryModel? {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return null
 
         val now = System.currentTimeMillis()
-        val completed = isTask && entry.isTask && entry.isCompleted
-        val completedAt = if (completed) {
-            entry.completedAt ?: now
-        } else {
-            null
+        val completed = isTask && entry.isTask && isCompleted
+
+        val completedAt = when {
+            !completed -> null
+            entry.isCompleted -> entry.completedAt ?: now
+            else -> now
         }
 
         val updatedEntry = entry.copy(
