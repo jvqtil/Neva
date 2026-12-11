@@ -9,9 +9,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.TaskStackBuilder
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import dev.jvqtil.neva.MainActivity
@@ -152,17 +154,21 @@ object EntryReminder {
             context,
             MainActivity::class.java,
         ).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            action = Intent.ACTION_VIEW
+            data = Uri.Builder()
+                .scheme("neva")
+                .authority("entry")
+                .appendPath(id)
+                .build()
         }
 
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            id.hashCode(),
-            openApp,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE,
-        )
+        val contentIntent = TaskStackBuilder.create(context)
+            .addNextIntentWithParentStack(openApp)
+            .getPendingIntent(
+                id.hashCode(),
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                        PendingIntent.FLAG_IMMUTABLE,
+            ) ?: return
 
         val builder = NotificationCompat.Builder(
             context,
