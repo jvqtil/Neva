@@ -1,7 +1,6 @@
 package dev.jvqtil.neva.ui.screens
 
 import android.content.Context
-import android.text.format.DateFormat as AndroidDateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -76,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import dev.jvqtil.neva.data.EntryModel
 import java.util.Calendar
 import java.util.TimeZone
+import android.text.format.DateFormat as AndroidDateFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
