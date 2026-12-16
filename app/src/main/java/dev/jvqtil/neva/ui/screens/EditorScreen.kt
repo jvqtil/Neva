@@ -1,6 +1,7 @@
 package dev.jvqtil.neva.ui.screens
 
 import android.content.Context
+import android.text.format.DateFormat as AndroidDateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -57,7 +58,6 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,11 +71,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.jvqtil.neva.data.EntryModel
 import java.util.Calendar
 import java.util.TimeZone
-import android.text.format.DateFormat as AndroidDateFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,85 +84,50 @@ fun EditorScreen(
     onBack: () -> Unit,
     onSave: (String, Boolean, Boolean, Long?) -> Unit,
     onDelete: () -> Unit,
+    text: String = "",
+    isTask: Boolean = true,
 ) {
     val context = LocalContext.current
-
-    val now = remember(entry?.id) {
-        System.currentTimeMillis()
-    }
-
+    val colors = MaterialTheme.colorScheme
+    val now = remember(entry?.id) { System.currentTimeMillis() }
     val initialTime = remember(entry?.id) {
-        entry?.notifyAt?.takeIf { it > now }
-            ?: (now + 5 * 60 * 1000L)
+        entry?.notifyAt?.takeIf { it > now } ?: (now + 5 * 60 * 1000L)
     }
 
-    val initialDate = remember(entry?.id) {
-        toPickerDateMillis(initialTime)
+    var title by rememberSaveable(entry?.id, text) {
+        mutableStateOf(entry?.title ?: text)
     }
-
-    var title by rememberSaveable(entry?.id) {
-        mutableStateOf(entry?.title.orEmpty())
+    var taskMode by rememberSaveable(entry?.id, isTask) {
+        mutableStateOf(entry?.isTask ?: isTask)
     }
-
-    var isTask by rememberSaveable(entry?.id) {
-        mutableStateOf(entry?.isTask ?: true)
-    }
-
     var isCompleted by rememberSaveable(entry?.id) {
         mutableStateOf(entry?.isCompleted ?: false)
     }
-
     var notifyEnabled by rememberSaveable(entry?.id) {
-        mutableStateOf(
-            entry?.notifyAt?.let { it > now } == true
-        )
+        mutableStateOf(entry?.notifyAt?.let { it > now } == true)
     }
-
-    var selectedDate by rememberSaveable(entry?.id) {
-        mutableLongStateOf(initialDate)
+    var reminderAt by rememberSaveable(entry?.id) {
+        mutableLongStateOf(initialTime)
     }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var reminderError by remember { mutableStateOf(false) }
 
-    var selectedHour by rememberSaveable(entry?.id) {
-        mutableIntStateOf(
-            Calendar.getInstance().apply {
-                timeInMillis = initialTime
-            }.get(Calendar.HOUR_OF_DAY)
-        )
+    val reminderCalendar = remember(reminderAt) {
+        Calendar.getInstance().apply { timeInMillis = reminderAt }
     }
+    val selectedDate = remember(reminderAt) { toPickerDateMillis(reminderAt) }
+    val hour = reminderCalendar.get(Calendar.HOUR_OF_DAY)
+    val minute = reminderCalendar.get(Calendar.MINUTE)
 
-    var selectedMinute by rememberSaveable(entry?.id) {
-        mutableIntStateOf(
-            Calendar.getInstance().apply {
-                timeInMillis = initialTime
-            }.get(Calendar.MINUTE)
-        )
-    }
-
-    var showDatePicker by remember {
-        mutableStateOf(false)
-    }
-
-    var showTimePicker by remember {
-        mutableStateOf(false)
-    }
-
-    var reminderError by remember {
-        mutableStateOf(false)
-    }
-
-    val colors = MaterialTheme.colorScheme
-
-    val settingsSpring = spring<androidx.compose.ui.unit.IntSize>(
+    val settingsSpring = spring<IntSize>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessMediumLow,
     )
 
-    Scaffold(
-        containerColor = colors.background,
-    ) { padding ->
-
+    Scaffold(containerColor = colors.background) { padding ->
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
@@ -170,72 +135,41 @@ fun EditorScreen(
                 .padding(top = 8.dp, bottom = 12.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
+                Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(36.dp),
-                ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
                     Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outline,
-                                shape = CircleShape,
-                            ),
+                        Modifier.size(40.dp).border(1.dp, colors.outline, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            modifier = Modifier.size(24.dp),
-                        )
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(24.dp))
                     }
                 }
 
                 Spacer(Modifier.weight(1f))
 
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.height(36.dp),
-                ) {
+                SingleChoiceSegmentedButtonRow(Modifier.height(36.dp)) {
                     SegmentedButton(
-                        selected = !isTask,
+                        selected = !taskMode,
                         onClick = {
-                            isTask = false
+                            taskMode = false
                             notifyEnabled = false
                             reminderError = false
                         },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = 0,
-                            count = 2,
-                        ),
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
                         modifier = Modifier.height(36.dp),
                     ) {
-                        Text(
-                            "Note",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
+                        Text("Note", style = MaterialTheme.typography.labelMedium)
                     }
 
                     SegmentedButton(
-                        selected = isTask,
-                        onClick = {
-                            isTask = true
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = 1,
-                            count = 2,
-                        ),
+                        selected = taskMode,
+                        onClick = { taskMode = true },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
                         modifier = Modifier.height(36.dp),
                     ) {
-                        Text(
-                            "Task",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
+                        Text("Task", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -243,37 +177,29 @@ fun EditorScreen(
             BasicTextField(
                 value = title,
                 onValueChange = { title = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(top = 24.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 24.dp),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = colors.onBackground,
                     lineHeight = MaterialTheme.typography.bodyLarge.lineHeight,
                 ),
                 cursorBrush = SolidColor(colors.primary),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                ),
-                decorationBox = { innerTextField ->
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                decorationBox = { field ->
                     Box(Modifier.fillMaxSize()) {
                         if (title.isEmpty()) {
                             Text(
-                                text = "Write something...",
+                                "Write something...",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = colors.onSurfaceVariant.copy(
-                                    alpha = 0.65f
-                                ),
+                                color = colors.onSurfaceVariant.copy(alpha = 0.65f),
                             )
                         }
-
-                        innerTextField()
+                        field()
                     }
                 },
             )
 
             AnimatedVisibility(
-                visible = isTask,
+                visible = taskMode,
                 enter = fadeIn(tween(220)) + expandVertically(
                     expandFrom = Alignment.Top,
                     animationSpec = settingsSpring,
@@ -287,29 +213,21 @@ fun EditorScreen(
                     Spacer(Modifier.height(20.dp))
 
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         color = colors.surfaceContainerLow,
                     ) {
-                        Column(
-                            modifier = Modifier.padding(
-                                horizontal = 16.dp,
-                                vertical = 8.dp,
-                            ),
-                        ) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
+                                Modifier.fillMaxWidth().height(48.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Notify",
-                                    modifier = Modifier.weight(1f),
+                                    "Notify",
+                                    Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = colors.onSurface,
                                 )
-
                                 Switch(
                                     checked = notifyEnabled,
                                     onCheckedChange = {
@@ -331,86 +249,30 @@ fun EditorScreen(
                                 ),
                             ) {
                                 Column {
-                                    HorizontalDivider(
-                                        color = colors.outlineVariant.copy(
-                                            alpha = 0.5f
-                                        ),
-                                    )
+                                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
 
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(64.dp),
+                                        Modifier.fillMaxWidth().height(64.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(0.72f)
-                                                .fillMaxHeight()
-                                                .clickable {
-                                                    showDatePicker = true
-                                                }
+                                        PickerField(
+                                            "Date",
+                                            formatDate(context, selectedDate),
+                                            Modifier.weight(0.72f).clickable { showDatePicker = true }
                                                 .padding(end = 12.dp),
-                                            verticalArrangement = Arrangement.Center,
-                                        ) {
-                                            Text(
-                                                text = "Date",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.onSurfaceVariant,
-                                            )
-
-                                            Spacer(Modifier.height(3.dp))
-
-                                            Text(
-                                                text = formatDate(
-                                                    context,
-                                                    selectedDate,
-                                                ),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colors.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-
-                                        VerticalDivider(
-                                            modifier = Modifier.height(36.dp),
-                                            color = colors.outlineVariant.copy(
-                                                alpha = 0.5f
-                                            ),
                                         )
 
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(0.28f)
-                                                .fillMaxHeight()
-                                                .clickable {
-                                                    showTimePicker = true
-                                                }
+                                        VerticalDivider(
+                                            Modifier.height(36.dp),
+                                            color = colors.outlineVariant.copy(alpha = 0.5f),
+                                        )
+
+                                        PickerField(
+                                            "Time",
+                                            formatTime(context, hour, minute),
+                                            Modifier.weight(0.28f).clickable { showTimePicker = true }
                                                 .padding(start = 12.dp),
-                                            verticalArrangement = Arrangement.Center,
-                                        ) {
-                                            Text(
-                                                text = "Time",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.onSurfaceVariant,
-                                            )
-
-                                            Spacer(Modifier.height(3.dp))
-
-                                            Text(
-                                                text = formatTime(
-                                                    context,
-                                                    selectedHour,
-                                                    selectedMinute,
-                                                ),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colors.primary,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
+                                        )
                                     }
                                 }
                             }
@@ -423,8 +285,8 @@ fun EditorScreen(
                         exit = fadeOut(tween(120)) + shrinkVertically(),
                     ) {
                         Text(
-                            text = "Choose a future date and time",
-                            modifier = Modifier.padding(top = 8.dp),
+                            "Choose a future date and time",
+                            Modifier.padding(top = 8.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.error,
                         )
@@ -433,26 +295,17 @@ fun EditorScreen(
             }
 
             Spacer(Modifier.height(16.dp))
-
-            HorizontalDivider(
-                color = colors.outlineVariant.copy(alpha = 0.5f),
-            )
-
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
             Spacer(Modifier.height(12.dp))
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
+                Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (entry != null) {
                     TextButton(onClick = onDelete) {
-                        Text(
-                            text = "Delete",
-                            color = colors.error,
-                        )
+                        Text("Delete", color = colors.error)
                     }
                 } else {
                     Spacer(Modifier.width(1.dp))
@@ -462,19 +315,16 @@ fun EditorScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (entry != null && entry.isTask && isTask) {
+                    if (entry?.isTask == true && taskMode) {
                         Box(
-                            modifier = Modifier
+                            Modifier
                                 .size(23.dp)
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(
-                                    if (isCompleted) colors.primary
-                                    else colors.surface
-                                )
+                                .background(if (isCompleted) colors.primary else colors.surface)
                                 .border(
-                                    width = if (isCompleted) 0.dp else 1.5.dp,
-                                    color = colors.outline,
-                                    shape = RoundedCornerShape(4.dp),
+                                    if (isCompleted) 0.dp else 1.5.dp,
+                                    colors.outline,
+                                    RoundedCornerShape(4.dp),
                                 )
                                 .toggleable(
                                     value = isCompleted,
@@ -485,8 +335,8 @@ fun EditorScreen(
                         ) {
                             if (isCompleted) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Check,
-                                    contentDescription = "Completed",
+                                    Icons.Outlined.Check,
+                                    "Completed",
                                     tint = colors.onPrimary,
                                     modifier = Modifier.size(17.dp),
                                 )
@@ -496,36 +346,16 @@ fun EditorScreen(
 
                     Button(
                         onClick = {
-                            val reminderTime = if (isTask && notifyEnabled) {
-                                combineDateAndTime(
-                                    selectedDate,
-                                    selectedHour,
-                                    selectedMinute,
-                                )
-                            } else {
-                                null
-                            }
-
-                            if (
-                                reminderTime != null &&
-                                reminderTime <= System.currentTimeMillis()
-                            ) {
+                            val time = reminderAt.takeIf { taskMode && notifyEnabled }
+                            if (time != null && time <= System.currentTimeMillis()) {
                                 reminderError = true
                             } else {
-                                onSave(
-                                    title.trim(),
-                                    isTask,
-                                    isCompleted,
-                                    reminderTime,
-                                )
+                                onSave(title.trim(), taskMode, isCompleted, time)
                             }
                         },
                         enabled = title.isNotBlank(),
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(
-                            horizontal = 28.dp,
-                            vertical = 12.dp,
-                        ),
+                        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
                     ) {
                         Text("Save")
                     }
@@ -535,159 +365,128 @@ fun EditorScreen(
     }
 
     if (showDatePicker) {
-        val dateState = rememberDatePickerState(
-            initialSelectedDateMillis = selectedDate,
-        )
+        val state = rememberDatePickerState(initialSelectedDateMillis = selectedDate)
 
         DatePickerDialog(
-            onDismissRequest = {
-                showDatePicker = false
-            },
+            onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        dateState.selectedDateMillis?.let {
-                            selectedDate = it
-                        }
-
-                        showDatePicker = false
-                        reminderError = false
-                    },
-                ) {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        reminderAt = combineDateAndTime(it, hour, minute)
+                    }
+                    showDatePicker = false
+                    reminderError = false
+                }) {
                     Text("Done")
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        showDatePicker = false
-                    },
-                ) {
+                TextButton(onClick = { showDatePicker = false }) {
                     Text("Cancel")
                 }
             },
         ) {
-            DatePicker(
-                state = dateState,
-                showModeToggle = false,
-            )
+            DatePicker(state = state, showModeToggle = false)
         }
     }
 
     if (showTimePicker) {
-        val timeState = rememberTimePickerState(
-            initialHour = selectedHour,
-            initialMinute = selectedMinute,
+        val state = rememberTimePickerState(
+            initialHour = hour,
+            initialMinute = minute,
             is24Hour = AndroidDateFormat.is24HourFormat(context),
         )
 
         AlertDialog(
-            onDismissRequest = {
-                showTimePicker = false
-            },
-            title = {
-                Text("Choose time")
-            },
-            text = {
-                TimePicker(state = timeState)
-            },
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Choose time") },
+            text = { TimePicker(state = state) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        selectedHour = timeState.hour
-                        selectedMinute = timeState.minute
-                        showTimePicker = false
-                        reminderError = false
-                    },
-                ) {
+                TextButton(onClick = {
+                    reminderAt = combineDateAndTime(selectedDate, state.hour, state.minute)
+                    showTimePicker = false
+                    reminderError = false
+                }) {
                     Text("Done")
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        showTimePicker = false
-                    },
-                ) {
+                TextButton(onClick = { showTimePicker = false }) {
                     Text("Cancel")
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun PickerField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fillMaxHeight(),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 private fun toPickerDateMillis(timestamp: Long): Long {
-    val local = Calendar.getInstance().apply {
-        timeInMillis = timestamp
-    }
-
+    val date = Calendar.getInstance().apply { timeInMillis = timestamp }
     return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
         clear()
-        set(
-            local.get(Calendar.YEAR),
-            local.get(Calendar.MONTH),
-            local.get(Calendar.DAY_OF_MONTH),
-        )
+        set(date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH))
     }.timeInMillis
 }
 
-private fun formatDate(
-    context: Context,
-    utcMillis: Long,
-): String {
-    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+private fun formatDate(context: Context, utcMillis: Long): String {
+    val date = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
         timeInMillis = utcMillis
     }
-
     val local = Calendar.getInstance().apply {
         clear()
-        set(
-            utc.get(Calendar.YEAR),
-            utc.get(Calendar.MONTH),
-            utc.get(Calendar.DAY_OF_MONTH),
-            12,
-            0,
-            0,
-        )
+        set(date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH), 12, 0, 0)
     }
-
-    return AndroidDateFormat
-        .getMediumDateFormat(context)
-        .format(local.time)
+    return AndroidDateFormat.getMediumDateFormat(context).format(local.time)
 }
 
-private fun formatTime(
-    context: Context,
-    hour: Int,
-    minute: Int,
-): String {
-    val calendar = Calendar.getInstance().apply {
+private fun formatTime(context: Context, hour: Int, minute: Int): String {
+    val date = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, hour)
         set(Calendar.MINUTE, minute)
         set(Calendar.SECOND, 0)
     }
-
-    return AndroidDateFormat
-        .getTimeFormat(context)
-        .format(calendar.time)
+    return AndroidDateFormat.getTimeFormat(context).format(date.time)
 }
 
-private fun combineDateAndTime(
-    dateUtcMillis: Long,
-    hour: Int,
-    minute: Int,
-): Long {
+private fun combineDateAndTime(dateUtcMillis: Long, hour: Int, minute: Int): Long {
     val date = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
         timeInMillis = dateUtcMillis
     }
-
     return Calendar.getInstance().apply {
-        set(Calendar.YEAR, date.get(Calendar.YEAR))
-        set(Calendar.MONTH, date.get(Calendar.MONTH))
-        set(Calendar.DAY_OF_MONTH, date.get(Calendar.DAY_OF_MONTH))
-        set(Calendar.HOUR_OF_DAY, hour)
-        set(Calendar.MINUTE, minute)
-        set(Calendar.SECOND, 0)
+        set(
+            date.get(Calendar.YEAR),
+            date.get(Calendar.MONTH),
+            date.get(Calendar.DAY_OF_MONTH),
+            hour,
+            minute,
+            0,
+        )
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 }

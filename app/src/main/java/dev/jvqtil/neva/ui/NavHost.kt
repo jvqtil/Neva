@@ -1,6 +1,8 @@
+
 package dev.jvqtil.neva.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -18,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,17 +43,49 @@ import kotlinx.coroutines.launch
 
 private const val APP_GRAPH = "app"
 private const val HOME = "home"
-private const val NEW_ENTRY = "new-entry"
-private const val EDIT_ENTRY = "entry/{entryId}"
+
+private const val NEW_ENTRY = "entry/new"
+private const val EDIT_ENTRY = "entry/edit/{entryId}"
+private const val SHARE_ENTRY = "entry/share"
+
 private const val ENTRY_DEEP_LINK = "neva://entry/{entryId}"
 
-private fun editEntryRoute(id: String): String {
-    return "entry/${Uri.encode(id)}"
-}
+private fun editEntryRoute(id: String) = "entry/edit/${Uri.encode(id)}"
 
 @Composable
-fun NevaNavHost(repository: NevaRepository) {
+fun NevaNavHost(
+    repository: NevaRepository,
+    sharedText: String? = null,
+    onShareConsumed: () -> Unit = {},
+) {
     val navController = rememberNavController()
+
+    val initialShare = remember {
+        sharedText?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    var pendingShareText by rememberSaveable {
+        mutableStateOf(initialShare)
+    }
+
+    var initialSharePending by rememberSaveable {
+        mutableStateOf(initialShare != null)
+    }
+
+    LaunchedEffect(sharedText) {
+        val text = sharedText?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return@LaunchedEffect
+
+        pendingShareText = text
+
+        if (initialSharePending) {
+            initialSharePending = false
+        } else {
+            navController.navigate(SHARE_ENTRY)
+        }
+
+        onShareConsumed()
+    }
 
     val slideSpec = tween<IntOffset>(
         durationMillis = 280,
@@ -64,7 +99,7 @@ fun NevaNavHost(repository: NevaRepository) {
 
     NavHost(
         navController = navController,
-        startDestination = APP_GRAPH,
+        startDestination = if (initialShare != null) SHARE_ENTRY else APP_GRAPH,
 
         enterTransition = {
             slideInHorizontally(
@@ -126,6 +161,42 @@ fun NevaNavHost(repository: NevaRepository) {
             )
         },
     ) {
+        composable(SHARE_ENTRY) { backStackEntry ->
+            val text = remember(backStackEntry) {
+                pendingShareText.orEmpty()
+            }
+
+            val isInitialShare = remember(backStackEntry) {
+                navController.previousBackStackEntry == null
+            }
+
+            val onBack: () -> Unit = {
+                if (isInitialShare) {
+                    navController.navigate(APP_GRAPH) {
+                        popUpTo(SHARE_ENTRY) {
+                            inclusive = true
+                        }
+                        launchSingleTop = true
+                    }
+                } else {
+                    navController.popBackStack()
+                }
+            }
+
+            BackHandler(
+                enabled = isInitialShare,
+                onBack = onBack,
+            )
+
+            EntryEditorDestination(
+                entry = null,
+                repository = repository,
+                onBack = onBack,
+                text = text,
+                isTask = false,
+            )
+        }
+
         navigation(
             startDestination = HOME,
             route = APP_GRAPH,
@@ -137,9 +208,7 @@ fun NevaNavHost(repository: NevaRepository) {
                         navController.navigate(NEW_ENTRY)
                     },
                     onOpen = { entry ->
-                        navController.navigate(
-                            editEntryRoute(entry.id)
-                        )
+                        navController.navigate(editEntryRoute(entry.id))
                     },
                 )
             }
@@ -167,7 +236,6 @@ fun NevaNavHost(repository: NevaRepository) {
                     },
                 ),
             ) { backStackEntry ->
-
                 val entryId = backStackEntry.arguments
                     ?.getString("entryId")
 
@@ -231,26 +299,30 @@ private fun EntryEditorDestination(
     entry: EntryModel?,
     repository: NevaRepository,
     onBack: () -> Unit,
+    text: String = "",
+    isTask: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     EditorScreen(
         entry = entry,
+        text = text,
+        isTask = isTask,
         onBack = onBack,
-        onSave = { title, isTask, isCompleted, notifyAt ->
+        onSave = { title, taskMode, isCompleted, notifyAt ->
             scope.launch {
                 val savedEntry = if (entry == null) {
                     repository.addEntry(
                         title = title,
-                        isTask = isTask,
+                        isTask = taskMode,
                         notifyAt = notifyAt,
                     )
                 } else {
                     repository.updateEntry(
                         entry = entry,
                         title = title,
-                        isTask = isTask,
+                        isTask = taskMode,
                         isCompleted = isCompleted,
                         notifyAt = notifyAt,
                     )
