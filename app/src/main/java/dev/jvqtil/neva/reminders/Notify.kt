@@ -18,15 +18,12 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import dev.jvqtil.neva.MainActivity
 import dev.jvqtil.neva.R
-import dev.jvqtil.neva.data.EntryModel
-import dev.jvqtil.neva.data.NevaDatabase
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 object EntryReminder {
 
     private const val CHANNEL_ID = "entry_reminders"
+    private const val PREFS = "neva_reminders"
 
     internal const val ACTION_REMINDER =
         "dev.jvqtil.neva.action.ENTRY_REMINDER"
@@ -34,23 +31,44 @@ object EntryReminder {
     internal const val EXTRA_ID = "entry_id"
     internal const val EXTRA_TITLE = "entry_title"
 
-    fun schedule(context: Context, entry: EntryModel) {
-        cancel(context, entry.id)
+    fun schedule(context: Context, id: String, title: String, triggerAt: Long) {
+        cancelAlarm(context, id)
 
-        val triggerAt = entry.notifyAt ?: return
-
-        if (entry.isCompleted || triggerAt <= System.currentTimeMillis()) {
+        if (triggerAt <= System.currentTimeMillis()) {
+            removeStored(context, id)
             return
         }
 
-        val alarmManager =
-            context.getSystemService(AlarmManager::class.java)
+        store(context, id, title, triggerAt)
+        setAlarm(context, id, title, triggerAt)
+    }
 
-        val pendingIntent = createPendingIntent(
-            context = context,
-            id = entry.id,
-            title = entry.title,
-        )
+    fun cancel(context: Context, id: String) {
+        cancelAlarm(context, id)
+        removeStored(context, id)
+    }
+
+    fun rescheduleAll(context: Context) {
+        val now = System.currentTimeMillis()
+
+        for ((id, reminder) in stored(context)) {
+            if (reminder.triggerAt <= now) {
+                removeStored(context, id)
+                continue
+            }
+
+            setAlarm(context, id, reminder.title, reminder.triggerAt)
+        }
+    }
+
+    private fun setAlarm(
+        context: Context,
+        id: String,
+        title: String,
+        triggerAt: Long,
+    ) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        val pendingIntent = createPendingIntent(context, id, title)
 
         alarmManager.setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
@@ -59,15 +77,9 @@ object EntryReminder {
         )
     }
 
-    fun cancel(context: Context, id: String) {
-        val alarmManager =
-            context.getSystemService(AlarmManager::class.java)
-
-        val pendingIntent = createPendingIntent(
-            context = context,
-            id = id,
-            title = null,
-        )
+    private fun cancelAlarm(context: Context, id: String) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        val pendingIntent = createPendingIntent(context, id, null)
 
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
@@ -116,8 +128,7 @@ object EntryReminder {
         val notificationTitle = lines.firstOrNull().orEmpty().trim()
         val notificationBody = lines.drop(1).joinToString("\n").trim()
 
-        val manager =
-            context.getSystemService(NotificationManager::class.java)
+        val manager = context.getSystemService(NotificationManager::class.java)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -125,7 +136,7 @@ object EntryReminder {
                     CHANNEL_ID,
                     "Reminders",
                     NotificationManager.IMPORTANCE_DEFAULT,
-                )
+                ),
             )
         }
 
@@ -149,10 +160,7 @@ object EntryReminder {
                         PendingIntent.FLAG_IMMUTABLE,
             ) ?: return
 
-        val builder = NotificationCompat.Builder(
-            context,
-            CHANNEL_ID,
-        )
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(notificationTitle)
             .setContentIntent(contentIntent)
@@ -165,7 +173,7 @@ object EntryReminder {
                 .setContentText(notificationBody)
                 .setStyle(
                     NotificationCompat.BigTextStyle()
-                        .bigText(notificationBody)
+                        .bigText(notificationBody),
                 )
         }
 
@@ -177,29 +185,69 @@ object EntryReminder {
         } catch (_: SecurityException) {
         }
     }
+
+    private fun store(context: Context, id: String, title: String, triggerAt: Long) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val root = loadRoot(prefs)
+
+        root.put(
+            id,
+            JSONObject().apply {
+                put("title", title)
+                put("at", triggerAt)
+            },
+        )
+
+        prefs.edit().putString("reminders", root.toString()).apply()
+    }
+
+    private fun removeStored(context: Context, id: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val root = loadRoot(prefs)
+
+        root.remove(id)
+        prefs.edit().putString("reminders", root.toString()).apply()
+    }
+
+    private fun stored(context: Context): Map<String, StoredReminder> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val root = loadRoot(prefs)
+        val result = mutableMapOf<String, StoredReminder>()
+
+        for (id in root.keys()) {
+            val reminder = root.optJSONObject(id) ?: continue
+            val title = reminder.optString("title")
+            val at = reminder.optLong("at")
+
+            if (title.isNotBlank() && at > 0) {
+                result[id] = StoredReminder(title, at)
+            }
+        }
+
+        return result
+    }
+
+    private fun loadRoot(prefs: android.content.SharedPreferences): JSONObject {
+        val raw = prefs.getString("reminders", null) ?: return JSONObject()
+
+        return try {
+            JSONObject(raw)
+        } catch (_: org.json.JSONException) {
+            JSONObject()
+        }
+    }
+
+    private data class StoredReminder(
+        val title: String,
+        val triggerAt: Long,
+    )
 }
 
 class EntryReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            val pendingResult = goAsync()
-
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val entries = NevaDatabase
-                        .getInstance(context)
-                        .entryDao()
-                        .getPendingReminders(System.currentTimeMillis())
-
-                    entries.forEach { entry ->
-                        EntryReminder.schedule(context, entry)
-                    }
-                } finally {
-                    pendingResult.finish()
-                }
-            }
-
+            EntryReminder.rescheduleAll(context)
             return
         }
 
@@ -213,5 +261,6 @@ class EntryReminderReceiver : BroadcastReceiver() {
             id = id,
             title = title,
         )
+        EntryReminder.cancel(context, id)
     }
 }
